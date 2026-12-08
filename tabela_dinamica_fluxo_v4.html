@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tabela Dinâmica — Fluxo de Caixa</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f3f4f6; color: #1f2937; margin: 0; padding: 20px; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    .panel { background: #fff; border-radius: 8px; padding: 16px 18px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 14px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select, button { padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 5px; font-size: 13px; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button.sec { background: #e5e7eb; color: #1f2937; }
+    button.sec:hover { background: #d1d5db; }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 900px) {
+      .cards-grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: #fff;
+      border-radius: 8px;
+      padding: 14px 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+      border-top: 4px solid #2563eb;
+    }
+    .card.green { border-top-color: #059669; }
+    .card.red { border-top-color: #dc2626; }
+    .card.amber { border-top-color: #d97706; }
+    .card.slate { border-top-color: #475569; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .card-title { font-size: 12px; font-weight: 700; text-transform: uppercase; color: #4b5563; }
+    .tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: #f1f5f9; color: #334155; }
+    .tag.pos { background: #dcfce7; color: #166534; }
+    .tag.neg { background: #fee2e2; color: #991b1b; }
+    .card-val { font-size: 20px; font-weight: 700; margin: 8px 0; font-variant-numeric: tabular-nums; }
+    .card-rows { border-top: 1px solid #f1f5f9; padding-top: 8px; font-size: 12px; color: #4b5563; display: flex; flex-direction: column; gap: 4px; }
+    .card-row { display: flex; justify-content: space-between; gap: 8px; }
+    .card-row span:last-child { font-weight: 600; color: #1f2937; font-variant-numeric: tabular-nums; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { background: #1e293b; color: #fff; padding: 9px 10px; text-align: left; position: sticky; top: 0; }
+    th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td { padding: 6px 10px; border-bottom: 1px solid #e5e7eb; }
+    tr.row-tipo { background: #dbeafe; font-weight: 700; cursor: pointer; }
+    tr.row-grupo { background: #f1f5f9; font-weight: 600; cursor: pointer; }
+    tr.row-grupo td:first-child { padding-left: 24px; }
+    tr.row-hist td:first-child { padding-left: 44px; color: #374151; }
+    tr.row-hist:hover { background: #fafafa; }
+    tr.row-total { background: #1e293b; color: #fff; font-weight: 700; }
+    .pos { color: #059669; }
+    .neg { color: #dc2626; }
+    .row-total .pos, .row-total .neg { color: #fff; }
+    .arrow { display: inline-block; width: 14px; font-size: 11px; }
+    .muted-num { font-size: 12px; color: #4b5563; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <div class="bar">
+      <div>
+        <h2 style="margin:0; font-size:18px;">Fluxo de Caixa — Tabela Dinâmica</h2>
+        <small id="subtituloPeriodo" style="color:#6b7280;">Atualizado automaticamente da aba Consolidado</small>
+      </div>
+      <div class="controls">
+        <input type="text" id="busca" placeholder="Filtrar grupo ou histórico..." />
+        <select id="fGrupo"><option value="">Todos os Grupos</option></select>
+        <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="semTransf" checked /> Sem transferências
+        </label>
+        <button type="button" class="sec" id="btnExpandir">Expandir</button>
+        <button type="button" class="sec" id="btnRecolher">Recolher</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="cards-grid" id="cardsGrid"></div>
+
+  <div class="panel" style="padding: 0; overflow: hidden;">
+    <table>
+      <thead id="cabecalho"></thead>
+      <tbody id="corpo"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  // __PAYLOD_INICIO__
+  const PAYLOAD = {"meses": ["2026-10", "2026-11", "2026-12"], "dados": [{"tipo": "Entradas", "meses": {"2026-10": 12702649.66, "2026-11": 12933245.96, "2026-12": 3003900.96}, "total": 28639796.58, "grupos": [{"nome": "Entradas De Transferências", "meses": {"2026-10": 5974851.0, "2026-11": 5473969.2, "2026-12": 1300293.73}, "total": 12749113.93, "historicos": [{"nome": "Aplicação Compromissada", "meses": {"2026-10": 2562053.0, "2026-11": 1861614.2, "2026-12": 550406.73}, "total": 4974073.93}, {"nome": "Transferência de Bradesco Artur", "meses": {"2026-10": 777000.0, "2026-11": 855000.0, "2026-12": 173000.0}, "total": 1805000.0}, {"nome": "Transferência de Bradesco Nivia", "meses": {"2026-10": 1600000.0, "2026-11": 1807000.0, "2026-12": 330000.0}, "total": 3737000.0}, {"nome": "Transferência de Itaú Artur", "meses": {"2026-10": 24000.0, "2026-11": 30000.0, "2026-12": 62000.0}, "total": 116000.0}, {"nome": "Transferência de Itaú Nivia", "meses": {"2026-10": 288000.0, "2026-11": 125000.0, "2026-12": 7000.0}, "total": 420000.0}, {"nome": "Transferência de Protege Cash", "meses": {"2026-10": 723798.0, "2026-11": 795355.0, "2026-12": 177887.0}, "total": 1697040.0}]}, {"nome": "Entradas Não Operacionais", "meses": {"2026-10": 4722.28, "2026-11": 38088.22, "2026-12": 1115.51}, "total": 43926.01, "historicos": [{"nome": "Aluguel Máquina De Pelúcia", "meses": {"2026-10": 2900.0, "2026-11": 2900.0, "2026-12": 0.0}, "total": 5800.0}, {"nome": "Aporte", "meses": {"2026-10": 0.0, "2026-11": 30000.0, "2026-12": 0.0}, "total": 30000.0}, {"nome": "Chapatex", "meses": {"2026-10": 1652.0, "2026-11": 2864.0, "2026-12": 0.0}, "total": 4516.0}, {"nome": "Consórcio Estorno", "meses": {"2026-10": 0.0, "2026-11": 2220.61, "2026-12": 241.78}, "total": 2462.39}, {"nome": "Descarga de Pallet", "meses": {"2026-10": 100.0, "2026-11": 50.0, "2026-12": 50.0}, "total": 200.0}, {"nome": "Devolução Boleto indevido", "meses": {"2026-10": 0.0, "2026-11": 0.0, "2026-12": 823.19}, "total": 823.19}, {"nome": "Osso e Sebo", "meses": {"2026-10": 68.8, "2026-11": 48.8, "2026-12": 0.0}, "total": 117.6}, {"nome": "Rendimento Automático", "meses": {"2026-10": 1.48, "2026-11": 4.81, "2026-12": 0.54}, "total": 6.83}]}, {"nome": "Entradas Operacionais", "meses": {"2026-10": 6723076.38, "2026-11": 7421188.54, "2026-12": 1702491.72}, "total": 15846756.64, "historicos": [{"nome": "Cartões", "meses": {"2026-10": 5062006.99, "2026-11": 5650493.77, "2026-12": 1316537.07}, "total": 12029037.83}, {"nome": "Dinheiro", "meses": {"2026-10": 793510.84, "2026-11": 786426.27, "2026-12": 171497.98}, "total": 1751435.09}, {"nome": "Notas de Devolução", "meses": {"2026-10": 29194.58, "2026-11": 19728.09, "2026-12": 5808.08}, "total": 54730.75}, {"nome": "Pix", "meses": {"2026-10": 802499.79, "2026-11": 932318.24, "2026-12": 208231.67}, "total": 1943049.7}, {"nome": "Scanntech", "meses": {"2026-10": 1505.82, "2026-11": 2189.07, "2026-12": 416.92}, "total": 4111.81}, {"nome": "Sell Out", "meses": {"2026-10": 34358.36, "2026-11": 30033.1, "2026-12": 0.0}, "total": 64391.46}]}]}, {"tipo": "Saídas", "meses": {"2026-10": -12909678.92, "2026-11": -12157043.99, "2026-12": -3510248.77}, "total": -28576971.68, "grupos": [{"nome": "Saídas Com Impostos", "meses": {"2026-10": -480277.5, "2026-11": -378147.64, "2026-12": 0.0}, "total": -858425.14, "historicos": [{"nome": "Fgts", "meses": {"2026-10": -62603.46, "2026-11": -57577.16, "2026-12": 0.0}, "total": -120180.62}, {"nome": "Gps", "meses": {"2026-10": -117414.81, "2026-11": -118685.8, "2026-12": 0.0}, "total": -236100.61}, {"nome": "Icms", "meses": {"2026-10": -171525.0, "2026-11": -149194.65, "2026-12": 0.0}, "total": -320719.65}, {"nome": "Iptu", "meses": {"2026-10": -2150.04, "2026-11": -3000.04, "2026-12": 0.0}, "total": -5150.08}, {"nome": "Irpj/Csll", "meses": {"2026-10": -36514.19, "2026-11": 0.0, "2026-12": 0.0}, "total": -36514.19}, {"nome": "Pis e Cofins", "meses": {"2026-10": -36261.52, "2026-11": -19699.12, "2026-12": 0.0}, "total": -55960.64}, {"nome": "Simples", "meses": {"2026-10": -53808.48, "2026-11": -29990.87, "2026-12": 0.0}, "total": -83799.35}]}, {"nome": "Saídas Compras de Mercadorias", "meses": {"2026-10": -5205607.35, "2026-11": -5016528.5, "2026-12": -1594329.84}, "total": -11816465.69, "historicos": [{"nome": "Pagamento de Fornecedores", "meses": {"2026-10": -5205607.35, "2026-11": -5016528.5, "2026-12": -1594329.84}, "total": -11816465.69}]}, {"nome": "Saídas Cpf", "meses": {"2026-10": -128657.39, "2026-11": -122301.85, "2026-12": -7655.82}, "total": -258615.06, "historicos": [{"nome": "Alexandre Kenji Doda", "meses": {"2026-10": -5000.0, "2026-11": 0.0, "2026-12": -5000.0}, "total": -10000.0}, {"nome": "Artur Fernando Doda Filho", "meses": {"2026-10": -2000.0, "2026-11": -2000.0, "2026-12": -2000.0}, "total": -6000.0}, {"nome": "Cartão De Crédito", "meses": {"2026-10": -38288.27, "2026-11": -50149.8, "2026-12": 0.0}, "total": -88438.07}, {"nome": "Condomínio", "meses": {"2026-10": -1002.45, "2026-11": 0.0, "2026-12": 0.0}, "total": -1002.45}, {"nome": "Marcelo Feliciano", "meses": {"2026-10": -60.0, "2026-11": 0.0, "2026-12": 0.0}, "total": -60.0}, {"nome": "Parcelamento Banco Central Chácara", "meses": {"2026-10": -39359.13, "2026-11": -39698.0, "2026-12": 0.0}, "total": -79057.13}, {"nome": "Pessoal", "meses": {"2026-10": -38335.0, "2026-11": -15781.79, "2026-12": -20.0}, "total": -54136.79}, {"nome": "Previdência", "meses": {"2026-10": -1829.89, "2026-11": -1829.89, "2026-12": 0.0}, "total": -3659.78}, {"nome": "Sem Parar", "meses": {"2026-10": 0.0, "2026-11": 0.0, "2026-12": -635.82}, "total": -635.82}, {"nome": "Sul América", "meses": {"2026-10": 0.0, "2026-11": -10059.72, "2026-12": 0.0}, "total": -10059.72}, {"nome": "Veículo", "meses": {"2026-10": -2782.65, "2026-11": -2782.65, "2026-12": 0.0}, "total": -5565.3}]}, {"nome": "Saídas De Transferências", "meses": {"2026-10": -5974851.0, "2026-11": -5473969.2, "2026-12": -1300293.73}, "total": -12749113.93, "historicos": [{"nome": "Aplicação Compromissada", "meses": {"2026-10": -2562053.0, "2026-11": -1861614.2, "2026-12": -550406.73}, "total": -4974073.93}, {"nome": "Transferência para Admcontroller", "meses": {"2026-10": -262000.0, "2026-11": -258129.0, "2026-12": -82693.0}, "total": -602822.0}, {"nome": "Transferência para An3", "meses": {"2026-10": -93776.0, "2026-11": -149079.0, "2026-12": 0.0}, "total": -242855.0}, {"nome": "Transferência para Bradesco Nivia", "meses": {"2026-10": -40000.0, "2026-11": 0.0, "2026-12": 0.0}, "total": -40000.0}, {"nome": "Transferência para Itaú Artur", "meses": {"2026-10": -1130910.0, "2026-11": -1114135.0, "2026-12": -230175.0}, "total": -2475220.0}, {"nome": "Transferência para Itaú Nivia", "meses": {"2026-10": -1886112.0, "2026-11": -2091012.0, "2026-12": -437019.0}, "total": -4414143.0}]}, {"nome": "Saídas Financeiras", "meses": {"2026-10": -64505.33, "2026-11": -66943.93, "2026-12": -684.62}, "total": -132133.88, "historicos": [{"nome": "Consórcio", "meses": {"2026-10": -62728.78, "2026-11": -64336.66, "2026-12": 0.0}, "total": -127065.44}, {"nome": "Encargos Limite Crédito", "meses": {"2026-10": -4.48, "2026-11": 0.0, "2026-12": 0.0}, "total": -4.48}, {"nome": "Iof", "meses": {"2026-10": -23.93, "2026-11": -466.04, "2026-12": -101.15}, "total": -591.12}, {"nome": "Juros", "meses": {"2026-10": 0.0, "2026-11": -398.21, "2026-12": -22.87}, "total": -421.08}, {"nome": "Tar Contr/Renov Cta Gar", "meses": {"2026-10": -165.0, "2026-11": -165.0, "2026-12": 0.0}, "total": -330.0}, {"nome": "Tarifa Da Conta", "meses": {"2026-10": -1014.8, "2026-11": -1040.33, "2026-12": -398.63}, "total": -2453.76}, {"nome": "Tarifa Pix QrCode", "meses": {"2026-10": -568.34, "2026-11": -537.69, "2026-12": -161.97}, "total": -1268.0}]}, {"nome": "Saídas Fixas", "meses": {"2026-10": -840921.21, "2026-11": -940086.48, "2026-12": -591130.1}, "total": -2372137.79, "historicos": [{"nome": "Aluguel", "meses": {"2026-10": -86980.33, "2026-11": -90816.33, "2026-12": -42280.33}, "total": -220076.99}, {"nome": "Apas", "meses": {"2026-10": -147.63, "2026-11": -147.63, "2026-12": 0.0}, "total": -295.26}, {"nome": "Benefícios", "meses": {"2026-10": -109219.29, "2026-11": -116510.26, "2026-12": -9835.0}, "total": -235564.55}, {"nome": "Combustível", "meses": {"2026-10": -5804.42, "2026-11": -4842.83, "2026-12": 0.0}, "total": -10647.25}, {"nome": "Contabilidade", "meses": {"2026-10": -13825.0, "2026-11": -17819.5, "2026-12": 0.0}, "total": -31644.5}, {"nome": "Convênio System Farma", "meses": {"2026-10": -21977.59, "2026-11": -22068.36, "2026-12": -22785.88}, "total": -66831.83}, {"nome": "Dedetização", "meses": {"2026-10": -2481.32, "2026-11": -2169.82, "2026-12": -352.44}, "total": -5003.58}, {"nome": "Dias Trabalhados / V.T - Caixa", "meses": {"2026-10": -8601.64, "2026-11": -183.55, "2026-12": 0.0}, "total": -8785.19}, {"nome": "Direitos Ecad", "meses": {"2026-10": -507.03, "2026-11": -507.03, "2026-12": 0.0}, "total": -1014.06}, {"nome": "Elevador", "meses": {"2026-10": 0.0, "2026-11": -5255.19, "2026-12": 0.0}, "total": -5255.19}, {"nome": "Energia Elétrica", "meses": {"2026-10": -56909.17, "2026-11": -43016.98, "2026-12": -28898.96}, "total": -128825.11}, {"nome": "Gás Natural", "meses": {"2026-10": -13284.47, "2026-11": -18525.55, "2026-12": -3687.31}, "total": -35497.33}, {"nome": "Jovem Aprendiz/Estágio", "meses": {"2026-10": -2935.68, "2026-11": -3340.06, "2026-12": -806.67}, "total": -7082.41}, {"nome": "Jurídico", "meses": {"2026-10": -4060.7, "2026-11": -4060.7, "2026-12": 0.0}, "total": -8121.4}, {"nome": "Limpeza", "meses": {"2026-10": -51826.61, "2026-11": -35651.86, "2026-12": -16755.64}, "total": -104234.11}, {"nome": "Medicina Do Trabalho", "meses": {"2026-10": -10579.46, "2026-11": -5764.49, "2026-12": 0.0}, "total": -16343.95}, {"nome": "Mensalidade Rbl", "meses": {"2026-10": -10449.48, "2026-11": -10449.48, "2026-12": 0.0}, "total": -20898.96}, {"nome": "Metas", "meses": {"2026-10": -8070.0, "2026-11": -8000.0, "2026-12": 0.0}, "total": -16070.0}, {"nome": "Monitoramento", "meses": {"2026-10": -550.0, "2026-11": -550.0, "2026-12": 0.0}, "total": -1100.0}, {"nome": "Pagamento de Fornecedores", "meses": {"2026-10": 0.0, "2026-11": 0.0, "2026-12": -218191.02}, "total": -218191.02}, {"nome": "Pensão", "meses": {"2026-10": -3063.5, "2026-11": 0.0, "2026-12": 0.0}, "total": -3063.5}, {"nome": "Plano Odontológico", "meses": {"2026-10": -1353.6, "2026-11": -1109.2, "2026-12": 0.0}, "total": -2462.8}, {"nome": "Plano de Saúde", "meses": {"2026-10": -20130.84, "2026-11": -19879.84, "2026-12": 0.0}, "total": -40010.68}, {"nome": "Protege", "meses": {"2026-10": -11406.0, "2026-11": -11552.48, "2026-12": 0.0}, "total": -22958.48}, {"nome": "Refrigeração Costa", "meses": {"2026-10": -3500.0, "2026-11": -3500.0, "2026-12": -3500.0}, "total": -10500.0}, {"nome": "Saae", "meses": {"2026-10": -10928.81, "2026-11": -8204.15, "2026-12": -718.78}, "total": -19851.74}, {"nome": "Salários/Rescisões/Férias", "meses": {"2026-10": -354558.09, "2026-11": -479126.54, "2026-12": -230880.26}, "total": -1064564.89}, {"nome": "Segurança", "meses": {"2026-10": -20375.0, "2026-11": -20150.0, "2026-12": -10525.0}, "total": -51050.0}, {"nome": "Sistema", "meses": {"2026-10": -2588.92, "2026-11": -2588.92, "2026-12": 0.0}, "total": -5177.84}, {"nome": "Sorolix", "meses": {"2026-10": -1842.12, "2026-11": -2040.78, "2026-12": 0.0}, "total": -3882.9}, {"nome": "Telefonia e Internet", "meses": {"2026-10": -1364.51, "2026-11": -974.95, "2026-12": -632.81}, "total": -2972.27}, {"nome": "Água Potável", "meses": {"2026-10": -1600.0, "2026-11": -1280.0, "2026-12": -1280.0}, "total": -4160.0}]}, {"nome": "Saídas Variáveis", "meses": {"2026-10": -214859.14, "2026-11": -159066.39, "2026-12": -16154.66}, "total": -390080.19, "historicos": [{"nome": "Boleto Indevido", "meses": {"2026-10": 0.0, "2026-11": -823.19, "2026-12": 0.0}, "total": -823.19}, {"nome": "Café Colaboradores", "meses": {"2026-10": 0.0, "2026-11": -120.45, "2026-12": 0.0}, "total": -120.45}, {"nome": "Decoração", "meses": {"2026-10": -26.1, "2026-11": 0.0, "2026-12": 0.0}, "total": -26.1}, {"nome": "Embalagens", "meses": {"2026-10": -133854.66, "2026-11": -97300.2, "2026-12": -4155.01}, "total": -235309.87}, {"nome": "Empréstimos a Funcionários", "meses": {"2026-10": -4200.0, "2026-11": 0.0, "2026-12": 0.0}, "total": -4200.0}, {"nome": "Faixas", "meses": {"2026-10": -3550.0, "2026-11": -3360.0, "2026-12": -2350.0}, "total": -9260.0}, {"nome": "Folheto", "meses": {"2026-10": -3311.0, "2026-11": -2651.0, "2026-12": -594.0}, "total": -6556.0}, {"nome": "Freelancer", "meses": {"2026-10": 0.0, "2026-11": -150.0, "2026-12": 0.0}, "total": -150.0}, {"nome": "Gás Empilhadeira", "meses": {"2026-10": 0.0, "2026-11": -205.0, "2026-12": 0.0}, "total": -205.0}, {"nome": "Locução/Carro de Som", "meses": {"2026-10": -800.0, "2026-11": 0.0, "2026-12": 0.0}, "total": -800.0}, {"nome": "Manutenção De Equipamentos", "meses": {"2026-10": -23111.37, "2026-11": -32621.04, "2026-12": -6772.08}, "total": -62504.49}, {"nome": "Material de Escritório", "meses": {"2026-10": -663.03, "2026-11": 0.0, "2026-12": 0.0}, "total": -663.03}, {"nome": "Multa/Licenciamento", "meses": {"2026-10": 0.0, "2026-11": 0.0, "2026-12": -1222.24}, "total": -1222.24}, {"nome": "Processos Trabalhistas", "meses": {"2026-10": -2333.33, "2026-11": -2333.33, "2026-12": 0.0}, "total": -4666.66}, {"nome": "Publicidade", "meses": {"2026-10": -1138.3, "2026-11": -1138.3, "2026-12": 0.0}, "total": -2276.6}, {"nome": "Sindicato", "meses": {"2026-10": -2354.94, "2026-11": -2391.96, "2026-12": 0.0}, "total": -4746.9}, {"nome": "Telefonia e Internet", "meses": {"2026-10": 0.0, "2026-11": -391.41, "2026-12": 0.0}, "total": -391.41}, {"nome": "Uniformes", "meses": {"2026-10": -12134.01, "2026-11": -2784.31, "2026-12": -1061.33}, "total": -15979.65}, {"nome": "Vale Transporte", "meses": {"2026-10": -27382.4, "2026-11": -12796.2, "2026-12": 0.0}, "total": -40178.6}]}]}]};
+  // __PAYLOD_FIM__
+
+  const MESES = PAYLOAD.meses || [];
+  const DADOS = PAYLOAD.dados || [];
+  const NOMES_MES = {
+    '01': 'jan', '02': 'fev', '03': 'mar', '04': 'abr', '05': 'mai', '06': 'jun',
+    '07': 'jul', '08': 'ago', '09': 'set', '10': 'out', '11': 'nov', '12': 'dez'
+  };
+  const labelMes = ym => {
+    const parts = String(ym).split('-');
+    return parts.length === 2 ? `${NOMES_MES[parts[1]] || parts[1]}/${parts[0].slice(2)}` : ym;
+  };
+
+  const moeda = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const numFmt = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pctFmt = v => (v >= 0 ? '+' : '') + v.toFixed(1).replace('.', ',') + '%';
+  const clsVal = v => v > 0 ? 'pos' : (v < 0 ? 'neg' : '');
+
+  if (MESES.length > 0) {
+    document.getElementById('subtituloPeriodo').textContent =
+      `Períodos na base: ${MESES.map(labelMes).join(' • ')}`;
+  }
+
+  let expandedGrupos = new Set();
+  let expandedTipos = new Set(['Entradas', 'Saídas']);
+
+  const gruposUnicos = [...new Set(DADOS.flatMap(t => t.grupos.map(g => g.nome)))].sort();
+  const selGrupo = document.getElementById('fGrupo');
+  gruposUnicos.forEach(g => {
+    const o = document.createElement('option');
+    o.value = g;
+    o.textContent = g;
+    selGrupo.appendChild(o);
+  });
+
+  function expandirTudo() {
+    expandedTipos = new Set(DADOS.map(t => t.tipo));
+    expandedGrupos = new Set();
+    DADOS.forEach(t => t.grupos.forEach(g => expandedGrupos.add(t.tipo + '||' + g.nome)));
+    render();
+  }
+
+  function recolherTudo() {
+    expandedTipos.clear();
+    expandedGrupos.clear();
+    render();
+  }
+
+  document.getElementById('btnExpandir').addEventListener('click', expandirTudo);
+  document.getElementById('btnRecolher').addEventListener('click', recolherTudo);
+  ['busca', 'fGrupo', 'semTransf'].forEach(id => document.getElementById(id).addEventListener('input', render));
+
+  function calcVarUltimosMeses(mesesObj) {
+    if (MESES.length < 2) return null;
+    const prevM = MESES[MESES.length - 2];
+    const currM = MESES[MESES.length - 1];
+    const a = Math.abs(Number((mesesObj && mesesObj[prevM]) || 0));
+    const b = Math.abs(Number((mesesObj && mesesObj[currM]) || 0));
+    if (a === 0) return null;
+    return ((b - a) / a) * 100;
+  }
+
+  function renderCards(semTransf) {
+    const mOut = MESES.includes('2026-10') ? '2026-10' : (MESES[0] || '');
+    const mNov = MESES.includes('2026-11') ? '2026-11' : (MESES[MESES.length - 1] || '');
+    const lblOut = labelMes(mOut);
+    const lblNov = labelMes(mNov);
+
+    const getGrupo = (tipoNome, grupoNome) => {
+      const t = DADOS.find(x => x.tipo === tipoNome);
+      if (!t) return { meses: {}, total: 0 };
+      const g = t.grupos.find(x => x.nome === grupoNome);
+      return g || { meses: {}, total: 0 };
+    };
+
+    const entOp = getGrupo('Entradas', 'Entradas Operacionais');
+    const compras = getGrupo('Saídas', 'Saídas Compras de Mercadorias');
+    const fixas = getGrupo('Saídas', 'Saídas Fixas');
+    const impostos = getGrupo('Saídas', 'Saídas Com Impostos');
+    const variaveis = getGrupo('Saídas', 'Saídas Variáveis');
+    const financeiras = getGrupo('Saídas', 'Saídas Financeiras');
+    const cpf = getGrupo('Saídas', 'Saídas Cpf');
+
+    const valM = (obj, m) => Number((obj && obj.meses && obj.meses[m]) || 0);
+
+    let totEntOut = 0, totEntNov = 0, totSaiOut = 0, totSaiNov = 0;
+    DADOS.forEach(t => {
+      t.grupos.forEach(g => {
+        if (semTransf && g.nome.toLowerCase().includes('transferências')) return;
+        if (t.tipo === 'Entradas') { totEntOut += valM(g, mOut); totEntNov += valM(g, mNov); }
+        else { totSaiOut += valM(g, mOut); totSaiNov += valM(g, mNov); }
+      });
+    });
+
+    const resOut = totEntOut + totSaiOut;
+    const resNov = totEntNov + totSaiNov;
+    const resTot = resOut + resNov;
+
+    const varEnt = calcVarUltimosMeses(entOp.meses);
+    const varComp = calcVarUltimosMeses(compras.meses);
+    const varFix = calcVarUltimosMeses(fixas.meses);
+    const varImp = calcVarUltimosMeses(impostos.meses);
+
+    const pctFornEnt = entOp.total > 0 ? (Math.abs(compras.total) / entOp.total) * 100 : 0;
+    const pctFixEnt = entOp.total > 0 ? (Math.abs(fixas.total) / entOp.total) * 100 : 0;
+    const pctImpEnt = entOp.total > 0 ? (Math.abs(impostos.total) / entOp.total) * 100 : 0;
+
+    const outDemais = valM(variaveis, mOut) + valM(financeiras, mOut) + valM(cpf, mOut);
+    const novDemais = valM(variaveis, mNov) + valM(financeiras, mNov) + valM(cpf, mNov);
+    const totDemais = outDemais + novDemais;
+    const varDemais = outDemais !== 0 ? ((Math.abs(novDemais) - Math.abs(outDemais)) / Math.abs(outDemais)) * 100 : null;
+
+    const varSuffix = MESES.length >= 2
+      ? ` ${labelMes(MESES[MESES.length - 1])}/${labelMes(MESES[MESES.length - 2])}`
+      : '';
+
+    const cards = [
+      {
+        cls: 'green',
+        title: 'Entradas Operacionais',
+        tag: varEnt !== null ? pctFmt(varEnt) + varSuffix : '—',
+        tagCls: varEnt >= 0 ? 'pos' : 'neg',
+        val: moeda(entOp.total),
+        valCls: 'pos',
+        rows: [
+          [`${lblOut} / ${lblNov}`, `${moeda(valM(entOp, mOut))} / ${moeda(valM(entOp, mNov))}`],
+          ['Composição principal', 'Cartões, Pix e Dinheiro']
+        ]
+      },
+      {
+        cls: 'red',
+        title: 'Compras de Mercadorias',
+        tag: varComp !== null ? pctFmt(varComp) + varSuffix : '—',
+        tagCls: varComp <= 0 ? 'pos' : 'neg',
+        val: moeda(compras.total),
+        valCls: 'neg',
+        rows: [
+          [`${lblOut} / ${lblNov}`, `${moeda(valM(compras, mOut))} / ${moeda(valM(compras, mNov))}`],
+          ['Saída s/ Entradas Op.', `${pctFornEnt.toFixed(1).replace('.', ',')}% do recebido`]
+        ]
+      },
+      {
+        cls: 'red',
+        title: 'Saídas Fixas',
+        tag: varFix !== null ? pctFmt(varFix) + varSuffix : '—',
+        tagCls: varFix <= 0 ? 'pos' : 'neg',
+        val: moeda(fixas.total),
+        valCls: 'neg',
+        rows: [
+          [`${lblOut} / ${lblNov}`, `${moeda(valM(fixas, mOut))} / ${moeda(valM(fixas, mNov))}`],
+          ['Peso s/ Entradas Op.', `${pctFixEnt.toFixed(1).replace('.', ',')}% do recebido`]
+        ]
+      },
+      {
+        cls: 'amber',
+        title: 'Saídas com Impostos',
+        tag: varImp !== null ? pctFmt(varImp) + varSuffix : '—',
+        tagCls: varImp <= 0 ? 'pos' : 'neg',
+        val: moeda(impostos.total),
+        valCls: 'neg',
+        rows: [
+          [`${lblOut} / ${lblNov}`, `${moeda(valM(impostos, mOut))} / ${moeda(valM(impostos, mNov))}`],
+          ['Peso s/ Entradas Op.', `${pctImpEnt.toFixed(1).replace('.', ',')}% do recebido`]
+        ]
+      },
+      {
+        cls: 'slate',
+        title: 'Variáveis + Financeiras + CPF',
+        tag: varDemais !== null ? pctFmt(varDemais) + varSuffix : '—',
+        tagCls: varDemais <= 0 ? 'pos' : 'neg',
+        val: moeda(totDemais),
+        valCls: 'neg',
+        rows: [
+          ['Variáveis / Financeiras', `${moeda(variaveis.total)} / ${moeda(financeiras.total)}`],
+          ['Saídas CPF', moeda(cpf.total)]
+        ]
+      },
+      {
+        cls: resTot >= 0 ? 'green' : 'red',
+        title: 'Saldo Líquido (Entradas - Saídas)',
+        tag: resNov >= 0 ? `${lblNov}: +` + numFmt(resNov) : `${lblNov}: ` + numFmt(resNov),
+        tagCls: resNov >= 0 ? 'pos' : 'neg',
+        val: moeda(resTot),
+        valCls: resTot >= 0 ? 'pos' : 'neg',
+        rows: [
+          [`Saldo ${lblOut}`, moeda(resOut)],
+          [`Saldo ${lblNov}`, moeda(resNov)]
+        ]
+      }
+    ];
+
+    document.getElementById('cardsGrid').innerHTML = cards.map(c => `
+      <div class="card ${c.cls}">
+        <div class="card-top">
+          <span class="card-title">${c.title}</span>
+          <span class="tag ${c.tagCls}">${c.tag}</span>
+        </div>
+        <div class="card-val ${c.valCls}">${c.val}</div>
+        <div class="card-rows">
+          ${c.rows.map(([k, v]) => `<div class="card-row"><span>${k}</span><span>${v}</span></div>`).join('')}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function renderHeader() {
+    const thMeses = MESES.map(m => `<th class="num">${labelMes(m)}</th>`).join('');
+    document.getElementById('cabecalho').innerHTML = `
+      <tr>
+        <th>Rótulos de Linha (Tipo / Grupo / Histórico)</th>
+        ${thMeses}
+        <th class="num">Var. %</th>
+        <th class="num">Total Geral</th>
+        <th class="num">% s/ Entradas</th>
+      </tr>
+    `;
+  }
+
+  function render() {
+    renderHeader();
+
+    const q = document.getElementById('busca').value.trim().toLowerCase();
+    const gFiltro = document.getElementById('fGrupo').value;
+    const semTransf = document.getElementById('semTransf').checked;
+    const forceExpand = Boolean(q || gFiltro);
+
+    renderCards(semTransf);
+
+    const entTipo = DADOS.find(t => t.tipo === 'Entradas');
+    let baseEntradas = 0;
+    if (entTipo) {
+      entTipo.grupos.forEach(g => {
+        if (semTransf && g.nome.toLowerCase().includes('transferências')) return;
+        baseEntradas += Number(g.total || 0);
+      });
+    }
+
+    const sumMesesList = list => {
+      const acc = {};
+      MESES.forEach(m => acc[m] = 0);
+      list.forEach(item => {
+        MESES.forEach(m => {
+          acc[m] += Number((item.meses && item.meses[m]) || 0);
+        });
+      });
+      return acc;
+    };
+
+    let html = '';
+    const totMeses = {};
+    MESES.forEach(m => totMeses[m] = 0);
+    let totGeral = 0;
+
+    DADOS.forEach(t => {
+      const tMeses = {};
+      MESES.forEach(m => tMeses[m] = 0);
+      let tTot = 0;
+      let gruposHtml = '';
+
+      t.grupos.forEach(g => {
+        if (semTransf && g.nome.toLowerCase().includes('transferências')) return;
+        if (gFiltro && g.nome !== gFiltro) return;
+
+        const histsFiltrados = g.historicos.filter(h =>
+          !q || h.nome.toLowerCase().includes(q) || g.nome.toLowerCase().includes(q)
+        );
+        if (q && histsFiltrados.length === 0) return;
+
+        const gMeses = q ? sumMesesList(histsFiltrados) : { ...g.meses };
+        const gTot = q ? histsFiltrados.reduce((a, b) => a + Number(b.total || 0), 0) : Number(g.total || 0);
+
+        MESES.forEach(m => tMeses[m] += Number(gMeses[m] || 0));
+        tTot += gTot;
+
+        const gKey = t.tipo + '||' + g.nome;
+        const isGOpen = forceExpand || expandedGrupos.has(gKey);
+        const gVar = calcVarUltimosMeses(gMeses);
+        const gShare = baseEntradas > 0 ? (Math.abs(gTot) / baseEntradas) * 100 : 0;
+
+        const tdGMeses = MESES.map(m => {
+          const v = Number(gMeses[m] || 0);
+          return `<td class="num ${clsVal(v)}">${numFmt(v)}</td>`;
+        }).join('');
+
+        gruposHtml += `
+          <tr class="row-grupo" data-gkey="${encodeURIComponent(gKey)}">
+            <td><span class="arrow">${isGOpen ? '▼' : '▶'}</span>${g.nome}</td>
+            ${tdGMeses}
+            <td class="num muted-num">${gVar !== null ? pctFmt(gVar) : '—'}</td>
+            <td class="num ${clsVal(gTot)}">${numFmt(gTot)}</td>
+            <td class="num muted-num">${gShare.toFixed(1).replace('.', ',')}%</td>
+          </tr>
+        `;
+
+        if (isGOpen) {
+          histsFiltrados.forEach(h => {
+            const hVar = calcVarUltimosMeses(h.meses);
+            const hShare = baseEntradas > 0 ? (Math.abs(h.total) / baseEntradas) * 100 : 0;
+            const tdHMeses = MESES.map(m => {
+              const v = Number((h.meses && h.meses[m]) || 0);
+              return `<td class="num ${clsVal(v)}">${numFmt(v)}</td>`;
+            }).join('');
+
+            gruposHtml += `
+              <tr class="row-hist">
+                <td>${h.nome}</td>
+                ${tdHMeses}
+                <td class="num muted-num">${hVar !== null ? pctFmt(hVar) : '—'}</td>
+                <td class="num ${clsVal(h.total)}">${numFmt(h.total)}</td>
+                <td class="num muted-num">${hShare.toFixed(1).replace('.', ',')}%</td>
+              </tr>
+            `;
+          });
+        }
+      });
+
+      if (!gruposHtml) return;
+
+      MESES.forEach(m => totMeses[m] += tMeses[m]);
+      totGeral += tTot;
+
+      const isTOpen = forceExpand || expandedTipos.has(t.tipo);
+      const tVar = calcVarUltimosMeses(tMeses);
+      const tShare = baseEntradas > 0 ? (Math.abs(tTot) / baseEntradas) * 100 : 0;
+      const tdTMeses = MESES.map(m => `<td class="num ${clsVal(tMeses[m])}">${numFmt(tMeses[m])}</td>`).join('');
+
+      html += `
+        <tr class="row-tipo" data-tipo="${encodeURIComponent(t.tipo)}">
+          <td><span class="arrow">${isTOpen ? '▼' : '▶'}</span>${t.tipo}</td>
+          ${tdTMeses}
+          <td class="num muted-num">${tVar !== null ? pctFmt(tVar) : '—'}</td>
+          <td class="num ${clsVal(tTot)}">${numFmt(tTot)}</td>
+          <td class="num muted-num">${tShare.toFixed(1).replace('.', ',')}%</td>
+        </tr>
+      `;
+      if (isTOpen) html += gruposHtml;
+    });
+
+    const tdTotMeses = MESES.map(m => `<td class="num">${numFmt(totMeses[m])}</td>`).join('');
+    html += `
+      <tr class="row-total">
+        <td>Total Geral</td>
+        ${tdTotMeses}
+        <td class="num">—</td>
+        <td class="num">${numFmt(totGeral)}</td>
+        <td class="num">—</td>
+      </tr>
+    `;
+
+    const corpo = document.getElementById('corpo');
+    corpo.innerHTML = html;
+
+    corpo.querySelectorAll('tr.row-tipo').forEach(tr => {
+      tr.addEventListener('click', () => {
+        const tipo = decodeURIComponent(tr.dataset.tipo);
+        if (expandedTipos.has(tipo)) expandedTipos.delete(tipo);
+        else expandedTipos.add(tipo);
+        render();
+      });
+    });
+
+    corpo.querySelectorAll('tr.row-grupo').forEach(tr => {
+      tr.addEventListener('click', () => {
+        const gKey = decodeURIComponent(tr.dataset.gkey);
+        if (expandedGrupos.has(gKey)) expandedGrupos.delete(gKey);
+        else expandedGrupos.add(gKey);
+        render();
+      });
+    });
+  }
+
+  render();
+</script>
+</body>
+</html>
